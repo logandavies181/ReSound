@@ -7,3 +7,4 @@ resound.addSample({name = "drums", path = "samples/drums.wav", volume = 0})
         volume = 0.6,
     })
     .setDefaultBpm(132)
+    .setLeadInBarLength(0.25)

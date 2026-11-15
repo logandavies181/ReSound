@@ -69,8 +69,9 @@ A chord duration's optional `playLength` sets its gate length in quarter notes; 
 chord's rhythmic `length`. A `playLength` longer than `length` lets a note ring past the next chord, which still starts
 on its normal schedule.
 
-Bars are automatically added as needed based on the output of the Lua State. Bars may be modified in terms of BPM and
-length in the future. For now they take on the default values as set in the user's Lua.
+Bars are automatically added as needed based on the output of the Lua State and use the configured default BPM and
+meter. The configurable 0th lead-in bar precedes bar 1 and defaults to 0.15 quarter notes. Rendering from bar 1
+includes this lead-in; rendering from a later bar starts at that bar and omits the lead-in.
 
 ## Renderer
 

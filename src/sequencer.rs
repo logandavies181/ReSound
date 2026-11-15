@@ -125,10 +125,21 @@ fn sequence_score_from_bar(
     if !state.default_meter.is_finite() || state.default_meter <= 0.0 {
         return Err("default meter must be finite and greater than zero".into());
     }
+    if !state.lead_in_bar_length.is_finite() || state.lead_in_bar_length < 0.0 {
+        return Err("lead-in bar length must be finite and non-negative".into());
+    }
 
     let seconds_per_quarter = 60.0 / state.default_bpm;
     let seconds_per_bar = state.default_meter * seconds_per_quarter;
-    let from_seconds = (from_bar as f64 - 1.0) * seconds_per_bar;
+    let lead_in_seconds = state.lead_in_bar_length * seconds_per_quarter;
+    if !lead_in_seconds.is_finite() {
+        return Err("lead-in bar length exceeds the supported timeline".into());
+    }
+    let from_seconds = if from_bar == 1 {
+        0.0
+    } else {
+        lead_in_seconds + (from_bar as f64 - 1.0) * seconds_per_bar
+    };
     if !from_seconds.is_finite() {
         return Err("from-bar exceeds the supported timeline".into());
     }
@@ -136,7 +147,8 @@ fn sequence_score_from_bar(
     let mut effects = Vec::new();
     let mut cached_patterns = Vec::new();
     let mut score_duration: f64 = 0.0;
-    let cacheable_sets = cacheable_chord_sets(state, seconds_per_quarter, seconds_per_bar);
+    let cacheable_sets =
+        cacheable_chord_sets(state, seconds_per_quarter, seconds_per_bar, lead_in_seconds);
 
     for (chord_set_index, chord_set) in state.chord_sets.iter().enumerate() {
         let instrument_index = state
@@ -197,7 +209,7 @@ fn sequence_score_from_bar(
             sequence_beats += chord.duration.length;
         }
 
-        let start_seconds = (chord_set.at - 1.0) * seconds_per_bar;
+        let start_seconds = lead_in_seconds + (chord_set.at - 1.0) * seconds_per_bar;
         let sequence_seconds = sequence_beats * seconds_per_quarter;
         let end_seconds = start_seconds + sequence_seconds * repetitions as f64;
         if !end_seconds.is_finite() {
@@ -340,6 +352,7 @@ fn cacheable_chord_sets(
     state: &LuaState,
     seconds_per_quarter: f64,
     seconds_per_bar: f64,
+    lead_in_seconds: f64,
 ) -> Vec<bool> {
     let mut candidates = vec![None; state.chord_sets.len()];
     for (index, chord_set) in state.chord_sets.iter().enumerate() {
@@ -392,7 +405,7 @@ fn cacheable_chord_sets(
             continue;
         }
 
-        let start = (chord_set.at - 1.0) * seconds_per_bar;
+        let start = lead_in_seconds + (chord_set.at - 1.0) * seconds_per_bar;
         let sequence_seconds = sequence_beats * seconds_per_quarter;
         let end = start
             + (repetitions.saturating_sub(1) as f64 * sequence_seconds)
@@ -594,6 +607,7 @@ mod tests {
         let mut state = LuaState {
             default_bpm: 120.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -674,6 +688,7 @@ mod tests {
         let state = LuaState {
             default_bpm: 90.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -725,6 +740,7 @@ mod tests {
         let state = LuaState {
             default_bpm: 120.0,
             default_meter: 1.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -778,6 +794,7 @@ mod tests {
         let state = LuaState {
             default_bpm: 120.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -852,10 +869,88 @@ mod tests {
     }
 
     #[test]
+    fn offsets_bar_one_by_the_lead_in_and_skips_it_when_starting_later() {
+        let state = LuaState {
+            default_bpm: 120.0,
+            default_meter: 4.0,
+            lead_in_bar_length: 0.5,
+            instruments: vec![InstrumentConfig {
+                name: "synth".into(),
+                plugin: "Vital".into(),
+                path: Some("synth.vital".into()),
+                r#type: InstrumentType::Vst,
+                volume: 1.0,
+            }],
+            chord_sets: vec![
+                ChordSet {
+                    instrument_name: "synth".into(),
+                    at: 1.0,
+                    times: None,
+                    cache_key: None,
+                    chords: vec![Chord {
+                        pitches: vec!["c4".into()],
+                        duration: Duration {
+                            length: 0.5,
+                            play_length: Some(0.5),
+                        },
+                        effect_fn: None,
+                    }],
+                },
+                ChordSet {
+                    instrument_name: "synth".into(),
+                    at: 2.0,
+                    times: None,
+                    cache_key: None,
+                    chords: vec![Chord {
+                        pitches: vec!["d4".into()],
+                        duration: Duration {
+                            length: 0.5,
+                            play_length: Some(0.5),
+                        },
+                        effect_fn: None,
+                    }],
+                },
+            ],
+        };
+
+        let (score, duration, _, _) = sequence_score_from_bar(&state, 1).unwrap();
+        assert_eq!(duration, 2.5);
+        assert!(matches!(
+            score[0],
+            ScoreEvent::NoteOn {
+                at_seconds: 0.25,
+                note: 60,
+                ..
+            }
+        ));
+
+        let (score, duration, _, _) = sequence_score_from_bar(&state, 2).unwrap();
+        assert_eq!(duration, 0.25);
+        assert!(matches!(
+            score[0],
+            ScoreEvent::NoteOn {
+                at_seconds: 0.0,
+                note: 62,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_lead_in_bar_length() {
+        let mut state = LuaState::default();
+        state.lead_in_bar_length = -0.1;
+        assert!(sequence_score_from_bar(&state, 1).is_err());
+        state.lead_in_bar_length = f64::INFINITY;
+        assert!(sequence_score_from_bar(&state, 1).is_err());
+    }
+
+    #[test]
     fn play_length_can_exceed_rhythmic_length_without_delaying_the_next_chord() {
         let state = LuaState {
             default_bpm: 120.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -920,6 +1015,7 @@ mod tests {
         let state = LuaState {
             default_bpm: 120.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -1077,6 +1173,7 @@ mod tests {
                     volume: 1.0,
                 },
             ],
+            lead_in_bar_length: 0.0,
             chord_sets: vec![ChordSet {
                 instrument_name: "snare".into(),
                 at: 2.0,
@@ -1127,6 +1224,7 @@ mod tests {
     #[test]
     fn zero_play_length_is_silent_but_advances_timeline() {
         let state = LuaState {
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),
@@ -1162,6 +1260,7 @@ mod tests {
     fn omitted_play_length_defaults_to_rhythmic_length() {
         let state = LuaState {
             default_bpm: 120.0,
+            lead_in_bar_length: 0.0,
             instruments: vec![InstrumentConfig {
                 name: "synth".into(),
                 plugin: "Vital".into(),

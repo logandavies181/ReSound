@@ -18,6 +18,7 @@ pub struct LuaState {
     pub instruments: Vec<InstrumentConfig>,
     pub default_bpm: f64,
     pub default_meter: f64,
+    pub lead_in_bar_length: f64,
     pub chord_sets: Vec<ChordSet>,
 }
 
@@ -61,6 +62,7 @@ impl Default for LuaState {
             instruments: Vec::new(),
             default_bpm: 120.0,
             default_meter: 4.0,
+            lead_in_bar_length: 0.15,
             chord_sets: Vec::new(),
         }
     }
@@ -240,6 +242,15 @@ fn install_module(
         "setDefaultMeter",
         lua.create_function(move |lua, bar_length: f64| {
             meter_state.borrow_mut().default_meter = bar_length;
+            loaded_module(lua)
+        })?,
+    )?;
+
+    let lead_in_bar_state = Rc::clone(&state);
+    module.set(
+        "setLeadInBarLength",
+        lua.create_function(move |lua, length: f64| {
+            lead_in_bar_state.borrow_mut().lead_in_bar_length = length;
             loaded_module(lua)
         })?,
     )?;
@@ -530,6 +541,7 @@ mod tests {
                 ],
                 default_bpm: 132.0,
                 default_meter: 4.0,
+                lead_in_bar_length: 0.25,
                 chord_sets: Vec::new(),
             }
         );
@@ -541,6 +553,13 @@ mod tests {
 
         assert_eq!(state.instruments[0].volume, 1.0);
         assert_eq!(state.instruments[1].volume, 1.0);
+    }
+
+    #[test]
+    fn defaults_lead_in_bar_length() {
+        let state = execute_file(&fixture("default_volumes.lua")).unwrap();
+
+        assert_eq!(state.lead_in_bar_length, 0.15);
     }
 
     #[test]

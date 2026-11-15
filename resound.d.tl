@@ -12,6 +12,9 @@ global record ReSound
   --- This is in terms of quarter notes, so 4/4 is just `4`. 5/8 is `1.25`.
   setDefaultMeter: function(barLength: number): ReSound
 
+  --- Set the size of the lead-in (0th) bar in quarter notes. Defaults to 0.15.
+  setLeadInBarLength: function(length: number): ReSound
+
   --- Value is normalized to the inclusive 0..1 range. May also be called from EffectFn for per-sample automation.
   setParamValue: function(instrumentName: string, paramName: string, value: number): ReSound
 
