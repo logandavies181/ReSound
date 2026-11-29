@@ -5,7 +5,9 @@ assert(note.duration.length == 2)
 assert(note.duration.playLength == nil)
 
 local octave = o(bs8, {1, 0.5})
-assert(octave.pitches[1] == "bs9")
+assert(#octave.pitches == 2)
+assert(octave.pitches[1] == "bs8")
+assert(octave.pitches[2] == "bs9")
 assert(octave.duration.playLength == 0.5)
 
 local chord = c({c4, e4, g4}, {4, 0.75})

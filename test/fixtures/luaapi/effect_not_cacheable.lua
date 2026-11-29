@@ -6,4 +6,4 @@ resound.addInstrument({
     volume = 1,
 })
 local effect = function() end
-resound.pushChords("synth", {n(c4, {1}, effect)}, {at = 1})
+resound.pushChords("synth", {n(c4, {1}, {effectFn = effect})}, {at = 1})

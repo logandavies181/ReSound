@@ -7,4 +7,4 @@ resound.addInstrument({
     plugin = "Vital",
     preset = "synth.vital",
     volume = 1,
-}).pushChords("synth", {n(c4, {1}, effect)}, {at = 1})
+}).pushChords("synth", {n(c4, {1}, {effectFn = effect})}, {at = 1})

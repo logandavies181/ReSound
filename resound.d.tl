@@ -91,6 +91,7 @@ global r: function(DurationTuple, ?ChordOptionals): Chord -- No sounds, just use
 
 global pitchShift: function(input: Pitch, shift: number): Pitch
 global pitchShiftChords: function(input: {Chord}, shift: number): {Chord}
+global validatePitch: function(string): Pitch
 
 global strum: function(notes: {Pitch}, input: DurationTuple, lengths: {number}): {Chord}
 global pianoStrum: function(notes: {Pitch}, input: DurationTuple): {Chord}

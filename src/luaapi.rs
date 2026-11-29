@@ -160,6 +160,10 @@ fn install_module(
     parameter_values: Rc<RefCell<Vec<ParameterValue>>>,
 ) -> mlua::Result<()> {
     install_pitch_globals(lua)?;
+    lua.globals().set(
+        "validatePitch",
+        lua.create_function(|_, pitch: String| validate_pitch(&pitch))?,
+    )?;
     let module = lua.create_table()?;
     let package: Table = lua.globals().get("package")?;
     let loaded: Table = package.get("loaded")?;
@@ -313,6 +317,7 @@ fn install_module(
         )?,
     )?;
 
+    lua.load(teal_lib::SOURCE).exec()?;
     Ok(())
 }
 
@@ -356,29 +361,11 @@ fn install_pitch_globals(lua: &Lua) -> mlua::Result<()> {
     Ok(())
 }
 
-fn create_chord(
-    lua: &Lua,
-    pitches: Vec<String>,
-    tuple: &Table,
-    effect_fn: Option<Function>,
-) -> mlua::Result<Table> {
-    let length: f64 = tuple.raw_get(1)?;
-    let play_length: Option<f64> = tuple.raw_get(2)?;
-    let pitches_table = lua.create_sequence_from(pitches)?;
-    let duration = lua.create_table()?;
-    duration.set("length", length)?;
-    duration.set("playLength", play_length)?;
-    let chord = lua.create_table()?;
-    chord.set("pitches", pitches_table)?;
-    chord.set("duration", duration)?;
-    chord.set("effectFn", effect_fn)?;
-    Ok(chord)
-}
-
 fn parse_chord(chord: &Table) -> mlua::Result<Chord> {
     let pitches = chord
         .raw_get::<Table>("pitches")?
         .sequence_values::<String>()
+        .map(|pitch| validate_pitch(&pitch?))
         .collect::<mlua::Result<Vec<_>>>()?;
     let duration = chord.raw_get::<Table>("duration")?;
     let velocity: Option<f64> = chord.raw_get("velocity")?;
@@ -408,26 +395,6 @@ fn validate_pitch(pitch: &str) -> mlua::Result<String> {
             "unknown pitch name: {pitch}"
         )))
     }
-}
-
-fn octave_above(pitch: &str) -> mlua::Result<String> {
-    let pitch = validate_pitch(pitch)?;
-    let split = pitch
-        .find(|character: char| character.is_ascii_digit())
-        .expect("validated pitch has an octave");
-    let octave: u8 = pitch[split..]
-        .parse()
-        .expect("validated pitch has a numeric octave");
-    if octave == 9 {
-        return Err(mlua::Error::RuntimeError(format!(
-            "cannot raise {pitch} by an octave: pitch range ends at octave 9"
-        )));
-    }
-    Ok(format!(
-        "{}{next_octave}",
-        &pitch[..split],
-        next_octave = octave + 1
-    ))
 }
 
 pub(crate) fn pitch_names() -> impl Iterator<Item = String> {

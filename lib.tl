@@ -1,11 +1,15 @@
 require("resound")
 
 local function _chordBlueprint(pitches: {Pitch}, d: DurationTuple, opt?: ChordOptionals): Chord
+    local validatedPitches: {Pitch} = {}
+    for _, pitch in ipairs(pitches) do
+        table.insert(validatedPitches, validatePitch(pitch))
+    end
     return {
-        pitches = pitches,
+        pitches = validatedPitches,
         duration = {
             length = d[1],
-            playLength = d[2] or d[1],
+            playLength = d[2],
         },
         effectFn = opt and opt.effectFn or nil,
         velocity = opt and opt.velocity or nil,
@@ -33,11 +37,13 @@ global function r(d: DurationTuple, opt?: ChordOptionals): Chord
 end
 
 global function pitchShift(input: Pitch, shift: number): Pitch
-    local v = input as string
+    local v = validatePitch(input) as string
     local octave = (v:sub(-1) as number) + shift
 
-    -- TODO: throw
-    return (v:sub(1, #v - 1) .. octave) as Pitch
+    if shift == 1 and octave > 9 then
+        error("cannot raise " .. v .. " by an octave: pitch range ends at octave 9")
+    end
+    return validatePitch((v:sub(1, #v - 1) .. octave) as Pitch)
 end
 
 global function pitchShiftChords(input: {Chord}, shift: number): {Chord}
@@ -53,6 +59,7 @@ global function pitchShiftChords(input: {Chord}, shift: number): {Chord}
             pitches = pitches,
             duration = chord.duration,
             effectFn = chord.effectFn,
+            velocity = chord.velocity,
         })
     end
 
