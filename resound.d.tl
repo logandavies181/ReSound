@@ -56,6 +56,7 @@ global record Chord
   pitches: {Pitch}
   duration: Duration
   effectFn: EffectFn|nil
+  velocity: number|nil
 end
 
 -- Called once per sample from note start through gate end, then once with playing=false for cleanup.

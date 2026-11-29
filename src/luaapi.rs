@@ -82,6 +82,7 @@ pub struct Chord {
     pub pitches: Vec<String>,
     pub duration: Duration,
     pub effect_fn: Option<Function>,
+    pub velocity: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -322,16 +323,17 @@ fn create_cache_key(instrument_name: &str, chords: &[Chord]) -> Option<String> {
     }
 
     let mut key = format!(
-        "v1|{}:{instrument_name}|{}",
+        "v2|{}:{instrument_name}|{}",
         instrument_name.len(),
         chords.len()
     );
     for chord in chords {
         key.push_str(&format!(
-            "|{}:{}:{:016x}:",
+            "|{}:{}:{:016x}:{:016x}:",
             chord.pitches.len(),
             chord.duration.length.to_bits(),
-            chord.duration.play_length.map(f64::to_bits).unwrap_or(0)
+            chord.duration.play_length.map(f64::to_bits).unwrap_or(0),
+            chord.velocity.unwrap_or(80.0 / 127.0).to_bits()
         ));
         if chord.duration.play_length.is_some() {
             key.push('1');
@@ -427,6 +429,14 @@ fn parse_chord(chord: &Table) -> mlua::Result<Chord> {
         .sequence_values::<String>()
         .collect::<mlua::Result<Vec<_>>>()?;
     let duration = chord.raw_get::<Table>("duration")?;
+    let velocity: Option<f64> = chord.raw_get("velocity")?;
+    if let Some(velocity) = velocity
+        && (!velocity.is_finite() || !(0.0..=1.0).contains(&velocity))
+    {
+        return Err(mlua::Error::RuntimeError(format!(
+            "chord velocity must be finite and between 0 and 1, got {velocity}"
+        )));
+    }
     Ok(Chord {
         pitches,
         duration: Duration {
@@ -434,6 +444,7 @@ fn parse_chord(chord: &Table) -> mlua::Result<Chord> {
             play_length: duration.raw_get("playLength")?,
         },
         effect_fn: chord.raw_get("effectFn")?,
+        velocity,
     })
 }
 
@@ -754,9 +765,24 @@ mod tests {
                     play_length: None,
                 },
                 effect_fn: None,
+                velocity: None,
             }
         );
         assert!(state.chord_sets[0].chords[1].pitches.is_empty());
+    }
+
+    #[test]
+    fn parses_and_rejects_chord_velocities() {
+        let state = execute_file(&fixture("chord_velocity.lua")).unwrap();
+        assert_eq!(state.chord_sets[0].chords[0].velocity, Some(0.25));
+        assert_eq!(state.chord_sets[0].chords[1].velocity, Some(1.0));
+
+        let error = execute_file(&fixture("invalid_chord_velocity.lua")).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("chord velocity must be finite and between 0 and 1")
+        );
     }
 
     #[test]

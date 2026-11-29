@@ -65,6 +65,9 @@ names must be unique.
 `addInstrument(path, { volume = value })` optionally sets a per-instrument linear output multiplier from 0 to 1.
 It applies to both WAV and VST instruments, defaults to 1, and rejects non-finite or out-of-range values.
 
+A chord's optional `velocity` sets MIDI note velocity on a linear 0 to 1 scale, where 1 is MIDI velocity 127.
+It defaults to 80, and rejects non-finite or out-of-range values.
+
 A chord duration's optional `playLength` sets its gate length in quarter notes; when omitted, it defaults to the
 chord's rhythmic `length`. A `playLength` longer than `length` lets a note ring past the next chord, which still starts
 on its normal schedule.

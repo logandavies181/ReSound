@@ -5,7 +5,7 @@ use crate::{
     renderer_input::{CachedPattern, EffectSpan, RendererInput, SampleInstrument, ScoreEvent},
 };
 
-const VELOCITY: u8 = 100;
+const DEFAULT_VELOCITY: f64 = 80.0 / 127.0;
 type SequencedScore = (Vec<ScoreEvent>, f64, Vec<EffectSpan>, Vec<CachedPattern>);
 
 pub fn sequence_from_bar(
@@ -297,7 +297,7 @@ fn sequence_score_from_bar(
                                             vst_index: vst_index
                                                 .ok_or("VST instrument missing index")?,
                                             note,
-                                            velocity: VELOCITY,
+                                            velocity: chord_velocity(chord.velocity),
                                         });
                                         target.push(ScoreEvent::NoteOff {
                                             at_seconds: event_note_off_seconds,
@@ -454,7 +454,18 @@ fn validate_chord(chord: &Chord) -> Result<(), Box<dyn std::error::Error>> {
         )
         .into());
     }
+    if let Some(velocity) = chord.velocity
+        && (!velocity.is_finite() || !(0.0..=1.0).contains(&velocity))
+    {
+        return Err(
+            format!("chord velocity must be finite and between 0 and 1, got {velocity}").into(),
+        );
+    }
     Ok(())
+}
+
+fn chord_velocity(velocity: Option<f64>) -> u8 {
+    (velocity.unwrap_or(DEFAULT_VELOCITY) * 127.0).round() as u8
 }
 
 fn pitch_to_midi(pitch: &str) -> Result<u8, Box<dyn std::error::Error>> {
@@ -504,8 +515,16 @@ mod tests {
         Chord, ChordSet, Duration, InstrumentConfig, InstrumentType, LuaExecution, LuaState,
     };
 
-    use super::{collect_samples, pitch_to_midi, sequence_score_from_bar};
+    use super::{chord_velocity, collect_samples, pitch_to_midi, sequence_score_from_bar};
     use crate::renderer_input::ScoreEvent;
+
+    #[test]
+    fn scales_chord_velocity_to_midi_range() {
+        assert_eq!(chord_velocity(None), 80);
+        assert_eq!(chord_velocity(Some(0.0)), 0);
+        assert_eq!(chord_velocity(Some(0.25)), 32);
+        assert_eq!(chord_velocity(Some(1.0)), 127);
+    }
 
     #[test]
     fn collects_configured_wav_paths_and_ignores_vst_paths() {
@@ -569,6 +588,7 @@ mod tests {
                             play_length: Some(1.0),
                         },
                         effect_fn: None,
+                        velocity: None,
                     }],
                 }],
                 ..LuaState::default()
@@ -630,6 +650,7 @@ mod tests {
                         play_length: Some(0.5),
                     },
                     effect_fn: None,
+                    velocity: None,
                 },
                 Chord {
                     pitches: Vec::new(),
@@ -638,6 +659,7 @@ mod tests {
                         play_length: Some(1.0),
                     },
                     effect_fn: None,
+                    velocity: None,
                 },
                 Chord {
                     pitches: vec!["g4".into()],
@@ -646,6 +668,7 @@ mod tests {
                         play_length: Some(2.0),
                     },
                     effect_fn: None,
+                    velocity: None,
                 },
             ],
         });
@@ -709,6 +732,7 @@ mod tests {
                             play_length: Some(0.5),
                         },
                         effect_fn: None,
+                        velocity: None,
                     })
                     .collect(),
             }],
@@ -760,6 +784,7 @@ mod tests {
                         play_length: Some(1.0),
                     },
                     effect_fn: None,
+                    velocity: None,
                 }],
             }],
         };
@@ -815,6 +840,7 @@ mod tests {
                             play_length: Some(8.0),
                         },
                         effect_fn: Some(effect_fn.clone()),
+                        velocity: None,
                     }],
                 },
                 ChordSet {
@@ -829,6 +855,7 @@ mod tests {
                             play_length: Some(1.0),
                         },
                         effect_fn: Some(effect_fn),
+                        velocity: None,
                     }],
                 },
             ],
@@ -894,6 +921,7 @@ mod tests {
                             play_length: Some(0.5),
                         },
                         effect_fn: None,
+                        velocity: None,
                     }],
                 },
                 ChordSet {
@@ -908,6 +936,7 @@ mod tests {
                             play_length: Some(0.5),
                         },
                         effect_fn: None,
+                        velocity: None,
                     }],
                 },
             ],
@@ -971,6 +1000,7 @@ mod tests {
                             play_length: Some(1.5),
                         },
                         effect_fn: None,
+                        velocity: None,
                     },
                     Chord {
                         pitches: vec!["d4".into()],
@@ -979,6 +1009,7 @@ mod tests {
                             play_length: Some(0.5),
                         },
                         effect_fn: None,
+                        velocity: None,
                     },
                 ],
             }],
@@ -1035,6 +1066,7 @@ mod tests {
                         play_length: Some(0.5),
                     },
                     effect_fn: Some(effect_fn),
+                    velocity: None,
                 }],
             }],
         };
@@ -1086,6 +1118,7 @@ mod tests {
                             play_length: Some(1.0),
                         },
                         effect_fn: None,
+                        velocity: None,
                     }],
                 },
                 ChordSet {
@@ -1100,6 +1133,7 @@ mod tests {
                             play_length: Some(1.0),
                         },
                         effect_fn: None,
+                        velocity: None,
                     }],
                 },
             ],
@@ -1149,6 +1183,7 @@ mod tests {
                     play_length: Some(1.0),
                 },
                 effect_fn: None,
+                velocity: None,
             }],
         });
         assert!(sequence_score_from_bar(&state, 1).is_err());
@@ -1186,6 +1221,7 @@ mod tests {
                         play_length: Some(1.0),
                     },
                     effect_fn: None,
+                    velocity: None,
                 }],
             }],
             ..LuaState::default()
@@ -1244,6 +1280,7 @@ mod tests {
                         play_length: Some(0.0),
                     },
                     effect_fn: None,
+                    velocity: None,
                 }],
             }],
             ..LuaState::default()
@@ -1280,6 +1317,7 @@ mod tests {
                         play_length: None,
                     },
                     effect_fn: None,
+                    velocity: None,
                 }],
             }],
             ..LuaState::default()
