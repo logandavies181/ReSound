@@ -59,6 +59,11 @@ global record Chord
   velocity: number|nil
 end
 
+global record ChordOptionals
+  effectFn: EffectFn|nil
+  velocity: number|nil
+end
+
 -- Called once per sample from note start through gate end, then once with playing=false for cleanup.
 -- t is elapsed time in quarter notes since note start, starting at zero.
 global type EffectFn = function(t: number, playing: boolean)
@@ -72,22 +77,21 @@ end
 
 global type DurationTuple = {number, number|nil}
 
---- Note
-global n: function(Pitch, DurationTuple, ?EffectFn): Chord -- Just the note.
-
---- Octave
-global o: function(Pitch, DurationTuple, ?EffectFn): Chord -- The note and the same note one octave higher.
-
---- Chord
-global c: function({Pitch}, DurationTuple, ?EffectFn): Chord -- Just the notes.
-
---- Percussion (sample)
-global p: function(DurationTuple, ?EffectFn): Chord -- No pitch, just the "x".
-
---- Rest
-global r: function(DurationTuple, ?EffectFn): Chord -- No sounds, just used for adjusting timing.
-
 -- From lib.tl
+--- Note
+global n: function(Pitch, DurationTuple, ?ChordOptionals): Chord -- Just the note.
+--- Octave
+global o: function(Pitch, DurationTuple, ?ChordOptionals): Chord -- The note and the same note one octave higher.
+--- Chord
+global c: function({Pitch}, DurationTuple, ?ChordOptionals): Chord -- Just the notes.
+--- Percussion (sample)
+global p: function(DurationTuple, ?ChordOptionals): Chord -- No pitch, just the "x".
+--- Rest
+global r: function(DurationTuple, ?ChordOptionals): Chord -- No sounds, just used for adjusting timing.
+
+global pitchShift: function(input: Pitch, shift: number): Pitch
+global pitchShiftChords: function(input: {Chord}, shift: number): {Chord}
+
 global strum: function(notes: {Pitch}, input: DurationTuple, lengths: {number}): {Chord}
 global pianoStrum: function(notes: {Pitch}, input: DurationTuple): {Chord}
 global delay: function(chords: {Chord}, delayLength?: number): {Chord}

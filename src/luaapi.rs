@@ -164,7 +164,6 @@ fn install_module(
     let package: Table = lua.globals().get("package")?;
     let loaded: Table = package.get("loaded")?;
     loaded.set("resound", module.clone())?;
-    install_score_functions(lua)?;
 
     let instrument_state = Rc::clone(&state);
     module.set(
@@ -355,53 +354,6 @@ fn install_pitch_globals(lua: &Lua) -> mlua::Result<()> {
     }
 
     Ok(())
-}
-
-fn install_score_functions(lua: &Lua) -> mlua::Result<()> {
-    let globals = lua.globals();
-    globals.set(
-        "n",
-        lua.create_function(
-            |lua, (pitch, duration, effect_fn): (String, Table, Option<Function>)| {
-                create_chord(lua, vec![validate_pitch(&pitch)?], &duration, effect_fn)
-            },
-        )?,
-    )?;
-    globals.set(
-        "o",
-        lua.create_function(
-            |lua, (pitch, duration, effect_fn): (String, Table, Option<Function>)| {
-                let pitch = octave_above(&pitch)?;
-                create_chord(lua, vec![pitch], &duration, effect_fn)
-            },
-        )?,
-    )?;
-    globals.set(
-        "c",
-        lua.create_function(
-            |lua, (pitches, duration, effect_fn): (Table, Table, Option<Function>)| {
-                let pitches = pitches
-                    .sequence_values::<String>()
-                    .map(|pitch| validate_pitch(&pitch?))
-                    .collect::<mlua::Result<Vec<_>>>()?;
-                create_chord(lua, pitches, &duration, effect_fn)
-            },
-        )?,
-    )?;
-    globals.set(
-        "p",
-        lua.create_function(|lua, (duration, effect_fn): (Table, Option<Function>)| {
-            create_chord(lua, vec!["x".to_owned()], &duration, effect_fn)
-        })?,
-    )?;
-    globals.set(
-        "r",
-        lua.create_function(|lua, (duration, effect_fn): (Table, Option<Function>)| {
-            create_chord(lua, Vec::new(), &duration, effect_fn)
-        })?,
-    )?;
-
-    lua.load(teal_lib::SOURCE).exec()
 }
 
 fn create_chord(

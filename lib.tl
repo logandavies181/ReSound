@@ -1,5 +1,64 @@
 require("resound")
 
+local function _chordBlueprint(pitches: {Pitch}, d: DurationTuple, opt?: ChordOptionals): Chord
+    return {
+        pitches = pitches,
+        duration = {
+            length = d[1],
+            playLength = d[2] or d[1],
+        },
+        effectFn = opt and opt.effectFn or nil,
+        velocity = opt and opt.velocity or nil,
+    }
+end
+
+global function n(pitch: Pitch, d: DurationTuple, opt?: ChordOptionals): Chord
+    return _chordBlueprint({pitch}, d, opt)
+end
+
+global function o(pitch: Pitch, d: DurationTuple, opt?: ChordOptionals): Chord
+    return _chordBlueprint({pitch, pitchShift(pitch, 1)}, d, opt)
+end
+
+global function c(pitches: {Pitch}, d: DurationTuple, opt?: ChordOptionals): Chord
+    return _chordBlueprint(pitches, d, opt)
+end
+
+global function p(d: DurationTuple, opt?: ChordOptionals): Chord
+    return _chordBlueprint({"x"}, d, opt)
+end
+
+global function r(d: DurationTuple, opt?: ChordOptionals): Chord
+    return _chordBlueprint({}, d, opt)
+end
+
+global function pitchShift(input: Pitch, shift: number): Pitch
+    local v = input as string
+    local octave = (v:sub(-1) as number) + shift
+
+    -- TODO: throw
+    return (v:sub(1, #v - 1) .. octave) as Pitch
+end
+
+global function pitchShiftChords(input: {Chord}, shift: number): {Chord}
+    local ret: {Chord} = {}
+
+    for _, chord in ipairs(input) do
+        local pitches: {Pitch} = {}
+        for _, _v in ipairs(chord.pitches) do 
+            -- TODO: throw
+            table.insert(pitches, pitchShift(_v, shift))
+        end
+        table.insert(ret, {
+            pitches = pitches,
+            duration = chord.duration,
+            effectFn = chord.effectFn,
+        })
+    end
+
+    return ret
+end
+
 global function strum(notes: {Pitch}, input: DurationTuple, lengths: {number}): {Chord}
     local len = input[1]
     local playLen = input[2] or len
