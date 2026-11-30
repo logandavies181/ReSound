@@ -22,6 +22,8 @@ global record ReSound
   -- under, based on the starting bar (`PushChordsInput.at`) and the lengths of the preceding notes.
   -- The sequencer also must match the pushed notes against the correct instrument name.
   pushChords: function(instrumentName: string, {Chord}, PushChordsInput): ReSound
+
+  pushKitChords: function({KitChord}, PushChordsInput): ReSound
 end
 
 global record PushChordsInput
@@ -77,6 +79,11 @@ end
 
 global type DurationTuple = {number, number|nil}
 
+global record KitChord
+  instruments: {string}
+  duration: Duration
+end
+
 -- From lib.tl
 --- Note
 global n: function(Pitch, DurationTuple, ?ChordOptionals): Chord -- Just the note.
@@ -88,6 +95,8 @@ global c: function({Pitch}, DurationTuple, ?ChordOptionals): Chord -- Just the n
 global p: function(DurationTuple, ?ChordOptionals): Chord -- No pitch, just the "x".
 --- Rest
 global r: function(DurationTuple, ?ChordOptionals): Chord -- No sounds, just used for adjusting timing.
+--- Kit Chord
+global k: function({string}, DurationTuple): KitChord
 
 global pitchShift: function(input: Pitch, shift: number): Pitch
 global pitchShiftChords: function(input: {Chord}, shift: number): {Chord}

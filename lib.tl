@@ -1,5 +1,12 @@
 require("resound")
 
+local function _durationFromTuple(d: DurationTuple): Duration
+    return {
+        length = d[1],
+        playLength = d[2],
+    }
+end
+
 local function _chordBlueprint(pitches: {Pitch}, d: DurationTuple, opt?: ChordOptionals): Chord
     local validatedPitches: {Pitch} = {}
     for _, pitch in ipairs(pitches) do
@@ -7,10 +14,7 @@ local function _chordBlueprint(pitches: {Pitch}, d: DurationTuple, opt?: ChordOp
     end
     return {
         pitches = validatedPitches,
-        duration = {
-            length = d[1],
-            playLength = d[2],
-        },
+        duration = _durationFromTuple(d),
         effectFn = opt and opt.effectFn or nil,
         velocity = opt and opt.velocity or nil,
     }
@@ -34,6 +38,13 @@ end
 
 global function r(d: DurationTuple, opt?: ChordOptionals): Chord
     return _chordBlueprint({}, d, opt)
+end
+
+global function k(instruments: {string}, d: DurationTuple): KitChord
+    return {
+        instruments = instruments,
+        duration = _durationFromTuple(d),
+    }
 end
 
 global function pitchShift(input: Pitch, shift: number): Pitch

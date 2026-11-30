@@ -317,6 +317,89 @@ fn install_module(
         )?,
     )?;
 
+    let kit_chords_state = Rc::clone(&state);
+    module.set(
+        "pushKitChords",
+        lua.create_function(move |lua, (chords, options): (Table, Table)| {
+            let mut instruments = Vec::new();
+            let chords = chords
+                .sequence_values::<Table>()
+                .map(|chord| {
+                    let chord = chord?;
+                    let chord_instruments = chord
+                        .raw_get::<Table>("instruments")?
+                        .sequence_values::<String>()
+                        .collect::<mlua::Result<Vec<_>>>()?;
+                    for (index, instrument_name) in chord_instruments.iter().enumerate() {
+                        if chord_instruments[..index].contains(instrument_name) {
+                            return Err(mlua::Error::RuntimeError(format!(
+                                "kit chord contains duplicate instrument '{instrument_name}'"
+                            )));
+                        }
+                        if !instruments.contains(instrument_name) {
+                            instruments.push(instrument_name.clone());
+                        }
+                    }
+
+                    let duration: Table = chord.raw_get("duration")?;
+                    Ok((
+                        chord_instruments,
+                        Duration {
+                            length: duration.raw_get("length")?,
+                            play_length: duration.raw_get("playLength")?,
+                        },
+                    ))
+                })
+                .collect::<mlua::Result<Vec<_>>>()?;
+            let at = options.raw_get("at")?;
+            let times = options.raw_get("times")?;
+
+            {
+                let configured_instruments = &kit_chords_state.borrow().instruments;
+                for instrument_name in &instruments {
+                    let instrument = configured_instruments
+                        .iter()
+                        .find(|instrument| instrument.name == *instrument_name)
+                        .ok_or_else(|| {
+                            mlua::Error::RuntimeError(format!(
+                                "kit chord references unknown instrument '{instrument_name}'"
+                            ))
+                        })?;
+                    if instrument.r#type != InstrumentType::Wav {
+                        return Err(mlua::Error::RuntimeError(format!(
+                            "kit chord instrument '{instrument_name}' is not a sample"
+                        )));
+                    }
+                }
+            }
+
+            let mut state = kit_chords_state.borrow_mut();
+            for instrument_name in instruments {
+                let instrument_chords = chords
+                    .iter()
+                    .map(|(chord_instruments, duration)| Chord {
+                        pitches: if chord_instruments.contains(&instrument_name) {
+                            vec!["x".to_owned()]
+                        } else {
+                            Vec::new()
+                        },
+                        duration: *duration,
+                        effect_fn: None,
+                        velocity: None,
+                    })
+                    .collect();
+                state.chord_sets.push(ChordSet {
+                    instrument_name,
+                    chords: instrument_chords,
+                    at,
+                    times,
+                    cache_key: None,
+                });
+            }
+            loaded_module(lua)
+        })?,
+    )?;
+
     lua.load(teal_lib::SOURCE).exec()?;
     Ok(())
 }
@@ -728,6 +811,36 @@ mod tests {
                 .to_string()
                 .contains("instrument name 'kick' is already configured")
         );
+    }
+
+    #[test]
+    fn pushes_kit_chords_as_synchronized_sample_sequences() {
+        let state = execute_file(&fixture("push_kit_chords.lua")).unwrap();
+
+        assert_eq!(state.chord_sets.len(), 2);
+        assert_eq!(state.chord_sets[0].instrument_name, "kick");
+        assert_eq!(state.chord_sets[0].at, 2.0);
+        assert_eq!(state.chord_sets[0].times, Some(3.0));
+        assert_eq!(
+            state.chord_sets[0]
+                .chords
+                .iter()
+                .map(|chord| chord.pitches.clone())
+                .collect::<Vec<_>>(),
+            vec![vec!["x".to_owned()], vec![], vec!["x".to_owned()]]
+        );
+        assert_eq!(state.chord_sets[1].instrument_name, "hat");
+        assert_eq!(
+            state.chord_sets[1]
+                .chords
+                .iter()
+                .map(|chord| chord.pitches.clone())
+                .collect::<Vec<_>>(),
+            vec![vec![], vec!["x".to_owned()], vec!["x".to_owned()]]
+        );
+        assert_eq!(state.chord_sets[0].chords[1].duration.length, 0.25);
+        assert_eq!(state.chord_sets[0].cache_key, None);
+        assert_eq!(state.chord_sets[1].cache_key, None);
     }
 
     #[test]
